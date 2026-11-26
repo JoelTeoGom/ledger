@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant C as client
+    participant P as primary (zone a)
+    participant R as replica (zone b)
+    rect rgb(255, 236, 236)
+    Note over C,R: ❌ ASYNC
+    C->>P: COMMIT
+    P-->>C: "done"
+    Note over P: primary dies here → the "done" transfer is lost (RPO > 0)
+    P--)R: WAL … later
+    end
+    rect rgb(235, 251, 238)
+    Note over C,R: ✅ SYNC
+    C->>P: COMMIT
+    Note over P: written to its own WAL
+    P->>R: ship WAL
+    Note over R: fsync
+    R-->>P: ack "I have it"
+    P-->>C: "done"
+    Note over P,R: one commit: the replica can't say "no",<br/>only "I have it" → not 2PC
+    end

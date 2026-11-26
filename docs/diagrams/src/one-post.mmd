@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant C as checkout
+    participant L as ledger
+    rect rgb(255, 236, 236)
+    Note over C,L: ❌ two calls
+    C->>L: POST −10 on A
+    L-->>C: ok
+    C-xL: POST +10 on B
+    Note over C,L: timeout ✗ → A lost 10, B got nothing<br/>the books sum to −10
+    end
+    rect rgb(235, 251, 238)
+    Note over C,L: ✅ one call
+    C->>L: POST /transfers  A → B, 10
+    Note over L: BEGIN<br/>insert transfer<br/>−10 on A, +10 on B<br/>COMMIT (all or nothing)
+    L-->>C: 201 done
+    end

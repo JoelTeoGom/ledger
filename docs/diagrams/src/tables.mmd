@@ -1,0 +1,34 @@
+erDiagram
+    accounts ||--o{ movements : "has"
+    transfers ||--|{ movements : "exactly 2 (-x, +x)"
+    transfers |o--o| idempotency_keys : "null if rejected"
+    accounts {
+        uuid id PK
+        string currency
+        int64 balance
+        bool allow_negative
+    }
+    transfers {
+        uuid id PK
+        uuid from_account_id FK
+        uuid to_account_id FK
+        int64 amount "minor units"
+        string currency
+        json metadata "description, external ref, requester"
+    }
+    movements {
+        uuid id PK
+        uuid transfer_id FK
+        uuid account_id FK
+        int64 amount "+ or -"
+    }
+    idempotency_keys {
+        string client_id PK "unique together"
+        string key PK "with client_id"
+        string request_hash "same key, different body?"
+        int response_code
+        json response_body
+        uuid transfer_id FK "null if rejected"
+        time created_at
+        time expires_at
+    }

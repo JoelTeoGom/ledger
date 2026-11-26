@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant C as checkout
+    participant L as ledger
+    C->>L: POST /transfers (key K)
+    Note over L: COMMIT ✓
+    L--xC: response lost / timeout
+    rect rgb(255, 236, 236)
+    Note over C,L: ❌ treat it as "failed"
+    C->>L: charge again with a NEW key K2
+    Note over L: COMMIT ✓ → money moved twice
+    end
+    rect rgb(235, 251, 238)
+    Note over C,L: ✅ treat it as "unknown"
+    C->>L: retry with the SAME key K
+    L-->>C: the stored result of the first attempt
+    end

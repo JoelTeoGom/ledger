@@ -1,0 +1,9 @@
+flowchart LR
+    cl1["client 1<br/>pays 80"] --> op[("old primary<br/>wallet:X = 100 → 20")]:::db
+    op x-. "✗ network partition ✗" .-x np[("replica, promoted<br/>wallet:X = 100 → 10")]:::db
+    cl2["client 2<br/>pays 90"] --> np
+    op --> res{{"AP: both sides accept writes<br/>X spent 170 out of 100<br/>two contradictory balances"}}:::bad
+    np --> res
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    classDef db fill:#e5dbff,stroke:#7048e8,color:#3b1f99
+    linkStyle 1 stroke:#e03131,stroke-width:2px

@@ -1,0 +1,20 @@
+flowchart TB
+    subgraph BAD["❌ dual write: the service writes the DB, then publishes"]
+        direction LR
+        o1["order 1"] --> c1["DB COMMIT ✓"] --> p1["publish ✗<br/>crash"]:::bad --> r1{{"money moved, no event<br/>lost event"}}:::bad
+        o2["order 2"] --> p2["publish ✓"] --> c2["DB COMMIT ✗"]:::bad --> r2{{"event exists, no money<br/>phantom event"}}:::bad
+    end
+    subgraph GOOD["✅ CDC from the database log: one write"]
+        direction LR
+        l["ledger"]:::write -->|"COMMIT"| w[("WAL<br/>the DB's own log")]:::db --> d["Debezium"]:::stream --> k[["Kafka"]]:::stream
+        k --> f["fraud"]
+        k --> a["analytics"]
+        k --> rw["rewards …"]
+    end
+    BAD ~~~ GOOD
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    classDef write fill:#fff4e6,stroke:#e8590c,color:#a33b06
+    classDef stream fill:#d0ebff,stroke:#1971c2,color:#0b3d6e
+    classDef db fill:#e5dbff,stroke:#7048e8,color:#3b1f99
+    style BAD fill:#fff5f5,stroke:#e03131
+    style GOOD fill:#f4fcf5,stroke:#2f9e44

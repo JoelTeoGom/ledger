@@ -1,0 +1,13 @@
+flowchart LR
+    p[("primary<br/>zone a")]:::db
+    b[("sync replica<br/>zone b")]:::db
+    c[("sync replica<br/>zone c")]:::db
+    r[("async replica<br/>other region")]:::async
+    p ==>|"sync"| b
+    p ==>|"sync"| c
+    p -.->|"async"| r
+    b --- q{{"quorum ANY 1<br/>COMMIT waits for one sync ack"}}
+    c --- q
+    r --- dr["reads + disaster recovery<br/>region lost → last seconds lost"]
+    classDef db fill:#e5dbff,stroke:#7048e8,color:#3b1f99
+    classDef async fill:#f3f0ff,stroke:#7048e8,stroke-dasharray: 6 4,color:#3b1f99

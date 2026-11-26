@@ -1,0 +1,8 @@
+flowchart TB
+    O(["OFFSET 5,000,000"]):::bad -->|"go to the first leaf"| l1["leaf · e e e e"]
+    l1 -->|"count 4, discard"| l2["leaf · e e e e e e"]
+    l2 -->|"count 6, discard"| l3["leaf · e e e"]
+    l3 -->|"count 3, discard"| d["… thousands more leaves,<br/>entry by entry: visible to my snapshot?"]
+    d --> R(["5,000,000 counted → return 50<br/>cost grows with the page number"]):::bad
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    linkStyle 1,2,3,4 stroke:#e03131,stroke-width:2px

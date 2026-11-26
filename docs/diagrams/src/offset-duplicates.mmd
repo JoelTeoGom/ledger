@@ -1,0 +1,11 @@
+flowchart LR
+    p1["<b>page 1</b><br/>OFFSET 0, LIMIT 3<br/>───────<br/>m9<br/>m8<br/>m7"]
+    n["<b>meanwhile</b><br/>m10 arrives<br/>at the top"]:::stream
+    p2["<b>❌ page 2 · OFFSET 3</b><br/>by position: everything shifted<br/>───────<br/>m7 ← shown twice<br/>m6<br/>m5"]:::bad
+    p3["<b>✅ page 2 · cursor</b><br/>older than m7: anchored on a key<br/>───────<br/>m6<br/>m5<br/>m4"]:::good
+    p1 --> n
+    n --> p2
+    n --> p3
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    classDef good fill:#d3f9d8,stroke:#2f9e44,color:#1b5e20
+    classDef stream fill:#d0ebff,stroke:#1971c2,color:#0b3d6e

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant C as checkout
+    participant L as ledger
+    participant W as wallet service
+    C->>L: t0 · POST 50, key K (balance 30)
+    L-->>C: 422 rejected → stored under K
+    W->>L: t1 · top-up +100
+    L-->>W: 201 (balance 130)
+    C->>L: t2 · retry, key K
+    L-->>C: the stored 422 rejected
+    Note over C,W: ✅ return what is stored, never re-run the check<br/>(re-checking would now succeed → two results for one request)

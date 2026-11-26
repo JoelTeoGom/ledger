@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant P as primary
+    participant R as sync replica
+    Note over P: COMMIT at LSN 1020<br/>waiting for the replica
+    R-xP: "flushed up to LSN 1000" (lost)
+    R->>P: "flushed up to LSN 1050"
+    Note over P: 1050 ≥ 1020 → releases the wait → "done"
+    Note over P,R: the ack is a position, reported continuously:<br/>the next report covers the lost one

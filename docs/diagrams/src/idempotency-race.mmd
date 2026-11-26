@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant R1 as Request 1
+    participant DB as Postgres<br/>unique index (client_id, key)
+    participant R2 as Request 2<br/>(same key, concurrent)
+    rect rgb(255, 236, 236)
+    Note over R1,R2: ❌ SELECT first → race
+    R1->>DB: BEGIN, SELECT key
+    DB-->>R1: not found
+    R2->>DB: BEGIN, SELECT key
+    DB-->>R2: not found<br/>(MVCC: R2 can't see R1's uncommitted row)
+    R1->>DB: INSERT key, lock accounts, work…
+    R2->>DB: INSERT key
+    DB-->>R2: blocks… then duplicate key error
+    Note over DB,R2: saved only by the unique constraint,<br/>after a SELECT that did nothing
+    end
+    rect rgb(235, 251, 238)
+    Note over R1,R2: ✅ INSERT first → safe
+    R1->>DB: BEGIN, INSERT key
+    DB-->>R1: ok (uncommitted)
+    R2->>DB: BEGIN, INSERT key
+    Note over DB,R2: R2 WAITS on the unique index
+    R1->>DB: transfer + movements… COMMIT
+    DB-->>R2: wakes up → conflict → 0 rows
+    R2->>DB: SELECT the stored response
+    DB-->>R2: R1's response, returned as-is
+    end

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant T101 as tx id=101
+    participant T102 as tx id=102
+    participant DB as Postgres
+    participant C as consumer<br/>(GET /transfers?after=)
+    T101->>DB: BEGIN (slow transaction)
+    T102->>DB: BEGIN
+    T102->>DB: t=1 · COMMIT
+    C->>DB: t=2 · SELECT … WHERE id > 100
+    DB-->>C: [102] → cursor = 102
+    T101->>DB: t=3 · COMMIT
+    C->>DB: t=4 · SELECT … WHERE id > 102
+    DB-->>C: [ ] 
+    Note over T101,C: ❌ 101 is never seen → lost event<br/>auto-increment IDs are not committed in order

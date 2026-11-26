@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant P1
+    participant R as Redis
+    participant DB as Postgres (row A)
+    participant P2
+    rect rgb(255, 236, 236)
+    Note over P1,P2: ❌ lock in Redis
+    P1->>R: t=0 · take lock (TTL 5 s)
+    P1->>DB: BEGIN
+    Note over P1: t=1 · GC pause ………
+    Note over R: t=5 · lock expires
+    P2->>R: t=5.1 · take lock
+    P2->>DB: write A, COMMIT
+    P1->>DB: t=7 · wakes up, writes A, COMMIT
+    Note over P1,P2: two writers on A
+    end
+    rect rgb(235, 251, 238)
+    Note over P1,P2: ✅ row lock in the DB (SELECT … FOR UPDATE)
+    P1->>DB: t=0 · BEGIN, lock row A
+    Note over P1: t=1 · GC pause ……… (lock still held)
+    P2->>DB: t=5 · lock A → waits
+    P1->>DB: t=7 · wakes, writes, COMMIT → lock freed
+    DB-->>P2: t=7 · gets the lock, sees the new balance
+    Note over P1,P2: if P1 dies, the tx rolls back and the lock is released
+    end

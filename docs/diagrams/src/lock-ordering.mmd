@@ -1,0 +1,22 @@
+flowchart TB
+    subgraph BAD["❌ lock the payer first → deadlock (a cycle)"]
+        direction LR
+        T1["<b>T1 · A → B</b><br/>holds A"]:::bad
+        T2["<b>T2 · B → A</b><br/>holds B"]:::bad
+        T1 -->|"waits for B"| T2
+        T2 -->|"waits for A"| T1
+    end
+    subgraph GOOD["✅ lower account ID first → a queue, never a cycle"]
+        direction LR
+        U1["<b>T1 · A → B</b><br/>lock A ✓ → lock B ✓"]:::good
+        U2["<b>T2 · B → A</b><br/>also starts with A:<br/>waits for A"]:::good
+        U3["<b>T2</b><br/>lock A ✓ → lock B ✓"]:::good
+        U1 -->|"COMMIT frees A and B"| U2
+        U2 --> U3
+    end
+    BAD ~~~ GOOD
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    classDef good fill:#d3f9d8,stroke:#2f9e44,color:#1b5e20
+    style BAD fill:#fff5f5,stroke:#e03131
+    style GOOD fill:#f4fcf5,stroke:#2f9e44
+    linkStyle 0,1 stroke:#e03131,stroke-width:2px

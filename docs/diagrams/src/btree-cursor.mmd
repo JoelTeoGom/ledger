@@ -1,0 +1,19 @@
+flowchart TB
+    C(["CURSOR · older than (10:00:04, 987)"]):::good
+    root["root<br/>#lt; 10:00:00 | ≥ 10:00:00"]
+    n1["#lt; 09:00 | ≥ 09:00"]
+    n2["#lt; 11:00 | ≥ 11:00"]
+    l1["leaf<br/>e e e e"]
+    l2["leaf<br/>e e e e e e"]
+    l3["leaf<br/>e e e ★"]:::good
+    l4["leaf<br/>e e e e e"]
+    C ==>|"1 · compare"| root
+    root --> n1
+    root ==>|"2 · ≥ 10:00 → right"| n2
+    n1 --> l1
+    n1 --> l2
+    n2 ==>|"3 · #lt; 11:00 → left"| l3
+    n2 --> l4
+    l3 ==> R(["4 · read the next 50 entries<br/>3–4 page reads · same cost on page 1 and on page 100,000"]):::good
+    classDef good fill:#d3f9d8,stroke:#2f9e44,color:#1b5e20
+    linkStyle 0,2,5,7 stroke:#2f9e44,stroke-width:3px

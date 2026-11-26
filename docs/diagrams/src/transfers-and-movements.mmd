@@ -1,0 +1,15 @@
+flowchart TB
+    subgraph BAD["❌ separate transfer service + CDC"]
+        direction LR
+        ts["transfer-svc<br/>INSERT transfer"]:::write -->|"CDC"| ls["ledger-svc<br/>write movements (later)"]:::write
+        ts -.- gap{{"window: the transfer exists but no money moved,<br/>and it can still fail for insufficient funds"}}:::bad
+    end
+    subgraph GOOD["✅ one service, one transaction"]
+        direction LR
+        b["BEGIN"] --> lk["lock accounts"] --> ins["insert transfer<br/>+ 2 movements"] --> up["update balances"] --> cm["COMMIT"]
+    end
+    BAD ~~~ GOOD
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
+    classDef write fill:#fff4e6,stroke:#e8590c,color:#a33b06
+    style BAD fill:#fff5f5,stroke:#e03131
+    style GOOD fill:#f4fcf5,stroke:#2f9e44

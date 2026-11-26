@@ -1,0 +1,9 @@
+flowchart LR
+    aa["app A"] --> ka["kernel A"]
+    subgraph TCP["what TCP guarantees, only while the connection lives"]
+        direction LR
+        ka ==>|"TCP"| kb["kernel B"]
+    end
+    kb --> ab["app B<br/>read? processed?"]:::bad --> d[("disk<br/>persisted?")]:::bad
+    style TCP fill:#f4fcf5,stroke:#2f9e44
+    classDef bad fill:#ffe3e3,stroke:#e03131,color:#8b1a1a
