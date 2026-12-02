@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,8 @@ import (
 )
 
 const (
+	concurrentRequests = 20
+
 	seededSystemExternalEUR = "01938000-0000-7000-8000-000000000001"
 	seededAliceWallet       = "01938000-0000-7000-8000-000000000002"
 	seededClosedWallet      = "01938000-0000-7000-8000-000000000005"
@@ -173,6 +176,64 @@ func TestCreateRejectsInvalidRequests(t *testing.T) {
 		})
 	}
 	api.send(http.StatusRequestEntityTooLarge, http.MethodPost, "/accounts", `{"name":"`+strings.Repeat("a", 1<<20)+`"}`, nil)
+}
+
+func TestIdempotencyKeyReplaysTheCreation(t *testing.T) {
+	api := client{t: t}
+	key := map[string]string{"Idempotency-Key": uuid.NewString()}
+
+	first := decode[accountResponse](t, api.send(http.StatusCreated, http.MethodPost, "/accounts", accountPayload(), key))
+
+	replay := decode[accountResponse](t, api.send(http.StatusOK, http.MethodPost, "/accounts", accountPayload(), key))
+	if replay != first {
+		t.Errorf("replay = %+v, want %+v", replay, first)
+	}
+
+	otherBody := decode[accountResponse](t, api.send(http.StatusOK, http.MethodPost, "/accounts", map[string]any{"name": "other", "currency": "USD"}, key))
+	if otherBody != first {
+		t.Errorf("a used key with another body = %+v, want the first account %+v", otherBody, first)
+	}
+
+	other := api.send(http.StatusCreated, http.MethodPost, "/accounts", accountPayload(), map[string]string{"Idempotency-Key": uuid.NewString()})
+	if decode[accountResponse](t, other).ID == first.ID {
+		t.Error("another key returned the same account")
+	}
+
+	api.send(http.StatusBadRequest, http.MethodPost, "/accounts", accountPayload(), map[string]string{"Idempotency-Key": "clé"})
+	api.send(http.StatusBadRequest, http.MethodPost, "/accounts", accountPayload(), map[string]string{"Idempotency-Key": strings.Repeat("a", 256)})
+}
+
+func TestConcurrentCreatesWithTheSameKeyStoreOneAccount(t *testing.T) {
+	api := client{t: t}
+	key := map[string]string{"Idempotency-Key": uuid.NewString()}
+
+	results := make([]response, concurrentRequests)
+	failures := make([]error, concurrentRequests)
+	var group sync.WaitGroup
+	for i := range concurrentRequests {
+		group.Go(func() {
+			results[i], failures[i] = api.attempt(http.MethodPost, "/accounts", accountPayload(), key)
+		})
+	}
+	group.Wait()
+
+	created := 0
+	ids := map[string]bool{}
+	for i, result := range results {
+		if failures[i] != nil {
+			t.Fatal(failures[i])
+		}
+		if result.status == http.StatusCreated {
+			created++
+		} else if result.status != http.StatusOK {
+			t.Fatalf("status %d: %s", result.status, result.body)
+		}
+		ids[decode[accountResponse](t, result).ID] = true
+	}
+
+	if created != 1 || len(ids) != 1 {
+		t.Errorf("created %d, distinct ids %d", created, len(ids))
+	}
 }
 
 func TestGetAccount(t *testing.T) {
