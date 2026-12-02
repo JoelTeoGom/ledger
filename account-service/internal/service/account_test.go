@@ -15,19 +15,45 @@ import (
 
 var testNow = time.Date(2026, time.December, 1, 12, 0, 0, 123456789, time.UTC)
 
-// fakeRepository mirrors the SQL rules: a failed change saves nothing and the balance is never written.
+// fakeRepository mirrors the SQL rules: unique idempotency keys, a failed change saves nothing
+// and the balance is never written.
 type fakeRepository struct {
-	accounts    map[uuid.UUID]domain.Account
-	updateCalls int
+	accounts        map[uuid.UUID]domain.Account
+	idempotencyKeys map[string]uuid.UUID
+	// raceWinner is inserted by a concurrent request after the lookup and before Create.
+	raceWinner *domain.Account
 }
 
 func newFakeRepository() *fakeRepository {
-	return &fakeRepository{accounts: map[uuid.UUID]domain.Account{}}
+	return &fakeRepository{
+		accounts:        map[uuid.UUID]domain.Account{},
+		idempotencyKeys: map[string]uuid.UUID{},
+	}
 }
 
-func (f *fakeRepository) Create(_ context.Context, account domain.Account) error {
+func (f *fakeRepository) Create(_ context.Context, account domain.Account, idempotencyKey string) error {
+	if f.raceWinner != nil {
+		f.accounts[f.raceWinner.ID] = *f.raceWinner
+		f.idempotencyKeys[idempotencyKey] = f.raceWinner.ID
+		f.raceWinner = nil
+		return domain.ErrDuplicateKey
+	}
+	if idempotencyKey != "" {
+		if _, taken := f.idempotencyKeys[idempotencyKey]; taken {
+			return domain.ErrDuplicateKey
+		}
+		f.idempotencyKeys[idempotencyKey] = account.ID
+	}
 	f.accounts[account.ID] = account
 	return nil
+}
+
+func (f *fakeRepository) GetByIdempotencyKey(_ context.Context, idempotencyKey string) (domain.Account, error) {
+	accountID, found := f.idempotencyKeys[idempotencyKey]
+	if !found {
+		return domain.Account{}, domain.ErrNotFound
+	}
+	return f.accounts[accountID], nil
 }
 
 func (f *fakeRepository) GetByID(_ context.Context, accountID uuid.UUID) (domain.Account, error) {
@@ -47,7 +73,6 @@ func (f *fakeRepository) List(_ context.Context, _ ports.PageRequest) (ports.Acc
 }
 
 func (f *fakeRepository) Update(_ context.Context, accountID uuid.UUID, change func(account *domain.Account) error) (domain.Account, error) {
-	f.updateCalls++
 	stored, found := f.accounts[accountID]
 	if !found {
 		return domain.Account{}, domain.ErrNotFound
@@ -88,7 +113,7 @@ func pointer[T any](value T) *T {
 func TestCreateStartsActiveWithZeroBalance(t *testing.T) {
 	repository := newFakeRepository()
 
-	account, err := newService(repository).Create(context.Background(), ports.CreateAccountInput{
+	account, alreadyCreated, err := newService(repository).Create(context.Background(), "", ports.CreateAccountInput{
 		Name:     "  wallet of user 42  ",
 		Currency: "eur",
 	})
@@ -96,6 +121,9 @@ func TestCreateStartsActiveWithZeroBalance(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
+	if alreadyCreated {
+		t.Error("a new account was reported as already created")
+	}
 	if account.ID.Version() != 7 {
 		t.Errorf("id version = %d, want 7", account.ID.Version())
 	}
@@ -130,7 +158,7 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repository := newFakeRepository()
 
-			_, err := newService(repository).Create(context.Background(), input)
+			_, _, err := newService(repository).Create(context.Background(), "", input)
 
 			if !errors.Is(err, domain.ErrInvalidInput) {
 				t.Fatalf("error = %v, want ErrInvalidInput", err)
@@ -139,6 +167,79 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 				t.Error("an invalid account was stored")
 			}
 		})
+	}
+}
+
+func TestCreateReplayWithTheSameKeyReturnsTheCurrentAccount(t *testing.T) {
+	repository := newFakeRepository()
+	accountService := newService(repository)
+	input := ports.CreateAccountInput{Name: "wallet", Currency: "EUR"}
+
+	first, _, err := accountService.Create(context.Background(), "request-1", input)
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	renamed, err := accountService.Update(context.Background(), first.ID, ports.UpdateAccountInput{Name: pointer("savings")})
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+
+	replay, alreadyCreated, err := accountService.Create(context.Background(), "request-1", input)
+	if err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+
+	if !alreadyCreated {
+		t.Error("the replay was reported as a new account")
+	}
+	if replay != renamed {
+		t.Errorf("replay = %+v, want the current account %+v", replay, renamed)
+	}
+	if len(repository.accounts) != 1 {
+		t.Errorf("stored %d accounts, want 1", len(repository.accounts))
+	}
+}
+
+func TestCreateWithAUsedKeyIgnoresTheNewInput(t *testing.T) {
+	repository := newFakeRepository()
+	accountService := newService(repository)
+
+	first, _, err := accountService.Create(context.Background(), "request-1", ports.CreateAccountInput{Name: "wallet", Currency: "EUR"})
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+
+	replay, alreadyCreated, err := accountService.Create(context.Background(), "request-1", ports.CreateAccountInput{Name: "other", Currency: "USD"})
+	if err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+
+	if !alreadyCreated || replay != first {
+		t.Errorf("got %+v (already created %v), want the first account %+v", replay, alreadyCreated, first)
+	}
+	if len(repository.accounts) != 1 {
+		t.Errorf("stored %d accounts, want 1", len(repository.accounts))
+	}
+}
+
+func TestCreateThatLosesTheRaceReturnsTheWinner(t *testing.T) {
+	repository := newFakeRepository()
+	winner := domain.Account{ID: uuid.Must(uuid.NewV7()), Name: "wallet", Currency: "EUR", Status: domain.StatusActive}
+	repository.raceWinner = &winner
+
+	account, alreadyCreated, err := newService(repository).Create(context.Background(), "request-1", ports.CreateAccountInput{
+		Name:     "wallet",
+		Currency: "EUR",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if !alreadyCreated || account != winner {
+		t.Errorf("got %+v (already created %v), want the winner %+v", account, alreadyCreated, winner)
+	}
+	if len(repository.accounts) != 1 {
+		t.Errorf("stored %d accounts, want 1", len(repository.accounts))
 	}
 }
 

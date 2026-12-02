@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,10 +23,18 @@ func NewAccountService(accounts ports.AccountRepository, clock func() time.Time)
 	return &AccountService{accounts: accounts, clock: clock}
 }
 
-func (s *AccountService) Create(ctx context.Context, input ports.CreateAccountInput) (domain.Account, error) {
+// A replay returns the account as it is now, which may have been renamed or closed since.
+func (s *AccountService) Create(ctx context.Context, idempotencyKey string, input ports.CreateAccountInput) (domain.Account, bool, error) {
+	if idempotencyKey != "" {
+		account, err := s.accounts.GetByIdempotencyKey(ctx, idempotencyKey)
+		if !errors.Is(err, domain.ErrNotFound) {
+			return account, err == nil, err
+		}
+	}
+
 	accountID, err := uuid.NewV7()
 	if err != nil {
-		return domain.Account{}, fmt.Errorf("generate account id: %w", err)
+		return domain.Account{}, false, fmt.Errorf("generate account id: %w", err)
 	}
 
 	account, err := domain.NewAccount(domain.NewAccountParams{
@@ -35,13 +44,19 @@ func (s *AccountService) Create(ctx context.Context, input ports.CreateAccountIn
 		AllowNegative: input.AllowNegative,
 	}, s.now())
 	if err != nil {
-		return domain.Account{}, err
+		return domain.Account{}, false, err
 	}
 
-	if err := s.accounts.Create(ctx, account); err != nil {
-		return domain.Account{}, err
+	// Another request with the same key won the insert between the lookup and here.
+	err = s.accounts.Create(ctx, account, idempotencyKey)
+	if errors.Is(err, domain.ErrDuplicateKey) && idempotencyKey != "" {
+		account, err := s.accounts.GetByIdempotencyKey(ctx, idempotencyKey)
+		return account, err == nil, err
 	}
-	return account, nil
+	if err != nil {
+		return domain.Account{}, false, err
+	}
+	return account, false, nil
 }
 
 func (s *AccountService) Get(ctx context.Context, accountID uuid.UUID) (domain.Account, error) {
