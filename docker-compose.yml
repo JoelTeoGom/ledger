@@ -1,0 +1,59 @@
+# Local infrastructure shared by every service: one ledger database, each service's migrations
+# in its own table, and opt-in test data.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ledger", "-d", "ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  account-migrate:
+    image: migrate/migrate:v4.19.1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./account-service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://ledger:ledger@postgres:5432/ledger?sslmode=disable&x-migrations-table=account_service_migrations
+      - up
+
+  # The transfer tables reference accounts, so they go after the account migrations.
+  transfer-migrate:
+    image: migrate/migrate:v4.19.1
+    depends_on:
+      account-migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./transfer-service/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://ledger:ledger@postgres:5432/ledger?sslmode=disable&x-migrations-table=transfer_service_migrations
+      - up
+
+  # Opt-in: docker compose --profile seed up seed
+  seed:
+    image: postgres:17
+    profiles: ["seed"]
+    depends_on:
+      account-migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ledger
+    volumes:
+      - ./account-service/seeds:/seeds:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "ledger", "-d", "ledger", "-f", "/seeds/accounts.sql"]
+
+volumes:
+  postgres-data:
