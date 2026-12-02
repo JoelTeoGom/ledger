@@ -60,11 +60,10 @@ test/e2e/                 tests against the running service
 
 ## Run
 
-Starts Postgres 17 on port `5433` and applies the migrations; the seeds are optional:
+The database is shared with the transfer-service, so it starts from the repo root: Postgres 17 on port `5433` with both services' migrations. The seeds are optional:
 
 ```bash
-docker compose up -d
-docker compose --profile seed up seed
+(cd .. && docker compose up -d && docker compose --profile seed up seed)
 cp .env.example .env.local
 go run ./cmd/api
 ```
