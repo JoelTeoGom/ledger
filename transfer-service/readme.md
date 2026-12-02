@@ -95,11 +95,10 @@ test/e2e/                 tests against both running services
 
 ## Run
 
-The database belongs to the account-service. Start it there, with its migrations and seeds, then apply these migrations:
+The database is shared with the account-service, so it starts from the repo root: Postgres 17 on port `5433`, the account migrations, then these. The seeds hold the `system:external` account the e2e tests fund from:
 
 ```bash
-(cd ../account-service && docker compose up -d && docker compose --profile seed up seed)
-docker compose up migrate
+(cd .. && docker compose up -d && docker compose --profile seed up seed)
 cp .env.example .env.local
 go run ./cmd/api
 ```
