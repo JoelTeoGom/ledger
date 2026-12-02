@@ -27,5 +27,18 @@ services:
       - -database=postgres://ledger:ledger@postgres:5432/ledger?sslmode=disable&x-migrations-table=account_service_migrations
       - up
 
+  # Opt-in: docker compose --profile seed up seed
+  seed:
+    image: postgres:17
+    profiles: ["seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ledger
+    volumes:
+      - ./seeds:/seeds:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "ledger", "-d", "ledger", "-f", "/seeds/accounts.sql"]
+
 volumes:
   postgres-data:
