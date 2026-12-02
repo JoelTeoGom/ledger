@@ -9,7 +9,8 @@ import (
 )
 
 type AccountService interface {
-	Create(ctx context.Context, input CreateAccountInput) (domain.Account, error)
+	// Create with an idempotency key already used returns the account it created; an empty key is none.
+	Create(ctx context.Context, idempotencyKey string, input CreateAccountInput) (account domain.Account, alreadyCreated bool, err error)
 	Get(ctx context.Context, accountID uuid.UUID) (domain.Account, error)
 	List(ctx context.Context, page PageRequest) (AccountPage, error)
 	Update(ctx context.Context, accountID uuid.UUID, input UpdateAccountInput) (domain.Account, error)
