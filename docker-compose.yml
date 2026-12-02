@@ -65,10 +65,13 @@ services:
       - replica-region-2-data:/var/lib/postgresql/data
       - ./infra/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
 
+  # Every commit waits for a zone replica, so nothing writes until one is up.
   account-migrate:
     image: migrate/migrate:v4.19.1
     depends_on:
-      postgres:
+      replica-zone-b:
+        condition: service_healthy
+      replica-zone-c:
         condition: service_healthy
     volumes:
       - ./account-service/migrations:/migrations:ro
