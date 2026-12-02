@@ -182,7 +182,7 @@ func lockAccounts(ctx context.Context, tx pgx.Tx, fromAccountID, toAccountID uui
 		SELECT `+accountColumns()+`
 		FROM accounts
 		WHERE id IN ($1, $2)
-		ORDER BY id
+		ORDER BY id -- rows are sorted before they are locked, whatever the order of from and to
 		FOR NO KEY UPDATE`,
 		fromAccountID, toAccountID)
 	if err != nil {
