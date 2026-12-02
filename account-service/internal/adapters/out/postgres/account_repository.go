@@ -7,11 +7,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/JoelTeoGom/ledger/account-service/internal/domain"
 	"github.com/JoelTeoGom/ledger/account-service/internal/ports"
 )
+
+const uniqueViolation = "23505"
 
 type AccountRepository struct {
 	pool *pgxpool.Pool
@@ -24,23 +27,29 @@ func NewAccountRepository(pool *pgxpool.Pool) *AccountRepository {
 }
 
 // Create leaves balance to its column default, so no account is ever born with money.
-func (r *AccountRepository) Create(ctx context.Context, account domain.Account) error {
+func (r *AccountRepository) Create(ctx context.Context, account domain.Account, idempotencyKey string) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO accounts (
 			id, name, currency,
 			allow_negative,
 			status,
+			idempotency_key,
 			created_at, updated_at
 		) VALUES (
 			$1, $2, $3,
 			$4,
 			$5,
-			$6, $7
+			$6,
+			$7, $8
 		)`,
 		account.ID, account.Name, account.Currency,
 		account.AllowNegative,
 		account.Status,
+		nullableString(idempotencyKey),
 		account.CreatedAt, account.UpdatedAt)
+	if isUniqueViolation(err) {
+		return domain.ErrDuplicateKey
+	}
 	if err != nil {
 		return fmt.Errorf("postgres: insert account: %w", err)
 	}
@@ -53,6 +62,20 @@ func (r *AccountRepository) GetByID(ctx context.Context, accountID uuid.UUID) (d
 		FROM accounts
 		WHERE id = $1`,
 		accountID)
+
+	account, err := scanAccount(row)
+	if err != nil {
+		return domain.Account{}, translateSelectError(err)
+	}
+	return account, nil
+}
+
+func (r *AccountRepository) GetByIdempotencyKey(ctx context.Context, idempotencyKey string) (domain.Account, error) {
+	row := r.pool.QueryRow(ctx, `
+		SELECT `+accountColumns()+`
+		FROM accounts
+		WHERE idempotency_key = $1`,
+		idempotencyKey)
 
 	account, err := scanAccount(row)
 	if err != nil {
@@ -156,4 +179,9 @@ func translateSelectError(err error) error {
 		return domain.ErrNotFound
 	}
 	return fmt.Errorf("postgres: select account: %w", err)
+}
+
+func isUniqueViolation(err error) bool {
+	var postgresError *pgconn.PgError
+	return errors.As(err, &postgresError) && postgresError.Code == uniqueViolation
 }

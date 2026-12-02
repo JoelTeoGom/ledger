@@ -27,6 +27,13 @@ func scanAccount(scanner rowScanner) (domain.Account, error) {
 	return account, nil
 }
 
+func nullableString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
 func accountColumns() string {
 	return `id, name, currency,
 	balance, allow_negative,
