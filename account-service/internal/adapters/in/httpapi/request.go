@@ -12,9 +12,24 @@ import (
 )
 
 const (
+	idempotencyKeyHeader    = "Idempotency-Key"
+	maxIdempotencyKeyLength = 255
+
 	defaultPageLimit = 50
 	maxPageLimit     = 100
 )
+
+func parseIdempotencyKey(key string) (string, error) {
+	if len(key) > maxIdempotencyKeyLength {
+		return "", fmt.Errorf("%w: %s must be at most %d characters", domain.ErrInvalidInput, idempotencyKeyHeader, maxIdempotencyKeyLength)
+	}
+	for i := 0; i < len(key); i++ {
+		if key[i] < ' ' || key[i] > '~' {
+			return "", fmt.Errorf("%w: %s must be printable ASCII", domain.ErrInvalidInput, idempotencyKeyHeader)
+		}
+	}
+	return key, nil
+}
 
 func parseAccountID(r *http.Request) (uuid.UUID, error) {
 	accountID, err := uuid.Parse(r.PathValue("id"))

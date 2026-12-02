@@ -20,18 +20,27 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) error {
+	idempotencyKey, err := parseIdempotencyKey(r.Header.Get(idempotencyKeyHeader))
+	if err != nil {
+		return err
+	}
+
 	var request CreateAccountRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		return err
 	}
 
-	account, err := s.accountService.Create(r.Context(), request.toInput())
+	account, alreadyCreated, err := s.accountService.Create(r.Context(), idempotencyKey, request.toInput())
 	if err != nil {
 		return err
 	}
 
+	status := http.StatusCreated
+	if alreadyCreated {
+		status = http.StatusOK
+	}
 	w.Header().Set("Location", "/accounts/"+account.ID.String())
-	writeJSON(w, http.StatusCreated, toAccountResponse(account))
+	writeJSON(w, status, toAccountResponse(account))
 	return nil
 }
 
