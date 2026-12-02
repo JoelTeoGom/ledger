@@ -13,5 +13,6 @@ CREATE TABLE accounts (
     CONSTRAINT pk_accounts           PRIMARY KEY (id),
     CONSTRAINT chk_accounts_currency CHECK (currency ~ '^[A-Z]{3}$'),
     CONSTRAINT chk_accounts_status   CHECK (status IN ('active', 'closed')),
-    CONSTRAINT chk_accounts_balance  CHECK (allow_negative OR balance >= 0)
+    CONSTRAINT chk_accounts_balance  CHECK (allow_negative OR balance >= 0),
+    CONSTRAINT chk_accounts_closed   CHECK (status = 'active' OR balance = 0)  -- no transfer can touch a closed account
 );
