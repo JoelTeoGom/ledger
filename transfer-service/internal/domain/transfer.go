@@ -42,6 +42,7 @@ type NewTransferParams struct {
 }
 
 // Validate checks the request alone, so a malformed one is refused before any account is locked.
+// REALLY IMPORTANTO TO ENSURE THIS IS CALLED BEFORE LOCKING ACCOUNTS, OTHERWISE YOU COULD LOCK AN ACCOUNT AND THEN RETURN AN ERROR.
 func (p NewTransferParams) Validate() error {
 	if p.FromAccountID == uuid.Nil || p.ToAccountID == uuid.Nil {
 		return invalid("from_account_id and to_account_id are required")
