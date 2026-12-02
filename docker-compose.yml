@@ -1,5 +1,23 @@
-# Local infrastructure shared by every service: one ledger database, each service's migrations
-# in its own table, and opt-in test data.
+# Local infrastructure shared by every service: one ledger database with its replicas, each
+# service's migrations in its own table, and opt-in test data.
+
+x-healthcheck: &postgres-healthcheck
+  test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ledger", "-d", "ledger"]
+  interval: 3s
+  timeout: 3s
+  retries: 30
+
+# Read-only copies that stream the primary's WAL. Zones b and c stand for other zones of the
+# region, region_2 for another region.
+x-replica: &replica
+  image: postgres:17
+  user: postgres
+  entrypoint: ["/replica-entrypoint.sh"]
+  depends_on:
+    postgres:
+      condition: service_healthy
+  healthcheck: *postgres-healthcheck
+
 services:
   postgres:
     image: postgres:17
@@ -11,11 +29,41 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ledger", "-d", "ledger"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
+      - ./infra/postgres/primary-init.sh:/docker-entrypoint-initdb.d/primary-init.sh:ro
+    healthcheck: *postgres-healthcheck
+
+  replica-zone-b:
+    <<: *replica
+    environment:
+      REPLICA_NAME: zone_b
+      PGPASSWORD: replicator
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - replica-zone-b-data:/var/lib/postgresql/data
+      - ./infra/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+  replica-zone-c:
+    <<: *replica
+    environment:
+      REPLICA_NAME: zone_c
+      PGPASSWORD: replicator
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - replica-zone-c-data:/var/lib/postgresql/data
+      - ./infra/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+  replica-region-2:
+    <<: *replica
+    environment:
+      REPLICA_NAME: region_2
+      PGPASSWORD: replicator
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - replica-region-2-data:/var/lib/postgresql/data
+      - ./infra/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
 
   account-migrate:
     image: migrate/migrate:v4.19.1
@@ -57,3 +105,6 @@ services:
 
 volumes:
   postgres-data:
+  replica-zone-b-data:
+  replica-zone-c-data:
+  replica-region-2-data:
