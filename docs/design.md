@@ -237,7 +237,7 @@ It's not a full table scan: it's a scan of the index from the start of that acco
 ![Architecture](diagrams/architecture.png)
 
 - **Write path (synchronous):** internal services call the Ledger Service with service auth (mTLS) and an `Idempotency-Key`. One DB transaction per transfer.
-- **Accounts live inside the ledger**, in the same DB as `transfers` and `movements`. A separate account service with its own DB would break "lock balance + write transfer in one transaction". Accounts are created by an internal service (onboarding/wallet) via `POST /accounts`, not by users through the gateway.
+- **Two services, one database.** An account-service owns `accounts` and a transfer-service owns `transfers`, `movements` and `idempotency_keys`, all in the same DB. A separate DB for accounts would break "lock balance + write transfer in one transaction". Accounts are created by an internal service (onboarding/wallet) via `POST /accounts`, not by users through the gateway.
 - **Database:** Postgres primary, two sync replicas in other zones (quorum ANY 1), one async replica in another region for DR and reads.
 - **Replicas replicate the WAL directly** (physical replication). They never consume from Kafka: that would lose the sync guarantee and the DB's exact order.
 - **Stream:** Debezium reads the WAL → Kafka → consumers (fraud, analytics, notifications) and ClickHouse. All after the commit.
